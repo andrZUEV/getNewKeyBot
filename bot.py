@@ -76,6 +76,11 @@ TUNNEL_WS_PORT = int(ENV.get("TUNNEL_WS_PORT", "4443"))
 TUNNEL_REALITY_PORT = int(ENV.get("TUNNEL_REALITY_PORT", "8445"))
 REALITY_FILE = ENV.get("REALITY_FILE", "/opt/vpnsub/reality.json")
 
+# gRPC — резервный транспорт: отдельный порт, снаружи выглядит как обычный
+# gRPC-сервис за TLS. Нужен, если начнут душить WS и REALITY.
+GRPC_PORT = int(ENV.get("GRPC_PORT", "8446"))
+GRPC_SERVICE = ENV.get("GRPC_SERVICE", "api.v1.Data")
+
 # Порядок и подписи серверов в выдаче.
 # Пустой домен = сервер не настроен/выведен из эксплуатации: он просто
 # не попадает в ключи, вместо того чтобы выдавать нерабочую ссылку.
@@ -86,6 +91,8 @@ SERVER_ORDER = (
     ("s1", "Сервер 1"),
     ("s2", "Сервер 2"),
     ("s2b", "Сервер 2 (2-й IP)"),
+    ("grpc1", "gRPC Прага"),
+    ("grpc2", "gRPC Москва"),
 )
 
 # --- массовое добавление ---
@@ -252,6 +259,22 @@ def links_for(uid, name):
             "vless://%s@%s:443?encryption=none&security=tls&sni=%s"
             "&fp=chrome&type=ws&host=%s&path=%%2Fws#%s"
             % (uid, d, d, d, frag)
+        )
+
+    # --- резерв на случай, если начнут душить WS и REALITY ---
+    if EXIT_DOM:
+        out["grpc1"] = (
+            "vless://%s@%s:%d?encryption=none&security=tls&sni=%s"
+            "&fp=chrome&alpn=h2&type=grpc&serviceName=%s&mode=gun#%s"
+            % (uid, EXIT_DOM, GRPC_PORT, EXIT_DOM, GRPC_SERVICE,
+               urllib.parse.quote((name or "") + "-grpc-прага", safe=""))
+        )
+    if ENTRY_DOM:
+        out["grpc2"] = (
+            "vless://%s@%s:%d?encryption=none&security=tls&sni=%s"
+            "&fp=chrome&alpn=h2&type=grpc&serviceName=%s&mode=gun#%s"
+            % (uid, ENTRY_DOM, GRPC_PORT, ENTRY_DOM, GRPC_SERVICE,
+               urllib.parse.quote((name or "") + "-grpc-мск", safe=""))
         )
     return out
 

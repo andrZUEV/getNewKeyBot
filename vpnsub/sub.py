@@ -37,6 +37,11 @@ DOMAIN_KEYS = ("DOMAIN_SERVER1", "DOMAIN_SERVER2", "DOMAIN_SERVER2_ALT")
 TUNNEL_WS_PORT = int(os.environ.get("VPNSUB_TUNNEL_WS", "4443"))
 TUNNEL_REALITY_PORT = int(os.environ.get("VPNSUB_TUNNEL_RZ", "8445"))
 
+# gRPC — резервный транспорт на случай, если начнут душить WS и REALITY.
+# Идёт отдельным портом, наружу смотрит как обычный gRPC-сервис за TLS.
+GRPC_PORT = int(os.environ.get("VPNSUB_GRPC_PORT", "8446"))
+GRPC_SERVICE = os.environ.get("VPNSUB_GRPC_SERVICE", "api.v1.Data")
+
 
 def log(msg):
     print(msg, flush=True)
@@ -152,6 +157,14 @@ def build_links(uid, name, inbound):
                urllib.parse.quote(frag, safe=""))
         )
 
+    def grpc_link(dom, frag):
+        return (
+            "vless://%s@%s:%d?encryption=none&security=tls&sni=%s"
+            "&fp=chrome&alpn=h2&type=grpc&serviceName=%s&mode=gun#%s"
+            % (uid, dom, GRPC_PORT, dom, urllib.parse.quote(GRPC_SERVICE, safe=""),
+               urllib.parse.quote(frag, safe=""))
+        )
+
     out = []
 
     # --- Основные: через туннель (вход Москва, выход Прага) ---
@@ -180,6 +193,12 @@ def build_links(uid, name, inbound):
         if r:
             out.append(rz_link(alt, int(r["port"]),
                                base + "-прямой-мск2-reality"))
+
+    # --- Резерв на случай, если начнут душить WS и REALITY ---
+    if prague:
+        out.append(grpc_link(prague, base + "-grpc-прага"))
+    if moscow:
+        out.append(grpc_link(moscow, base + "-grpc-мск"))
 
     return out
 
