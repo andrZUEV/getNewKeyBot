@@ -85,6 +85,9 @@ GRPC_SERVICE = ENV.get("GRPC_SERVICE", "api.v1.Data")
 HU_PORT = int(ENV.get("HU_PORT", "8447"))
 HU_PATH = ENV.get("HU_PATH", "/api/v2/up")
 
+# Hysteria2: единственный путь по UDP (QUIC) — если начнут резать TCP.
+HYSTERIA_FILE = ENV.get("HYSTERIA_FILE", "/opt/vpnsub/hysteria.json")
+
 # Порядок и подписи серверов в выдаче.
 # Пустой домен = сервер не настроен/выведен из эксплуатации: он просто
 # не попадает в ключи, вместо того чтобы выдавать нерабочую ссылку.
@@ -99,6 +102,8 @@ SERVER_ORDER = (
     ("grpc2", "gRPC Москва"),
     ("hu1", "HTTPUpgrade Прага"),
     ("hu2", "HTTPUpgrade Москва"),
+    ("hy1", "Hysteria2 Прага"),
+    ("hy2", "Hysteria2 Москва"),
 )
 
 # --- массовое добавление ---
@@ -231,6 +236,18 @@ def load_reality_params():
     return None
 
 
+def load_hysteria_params():
+    """Параметры Hysteria2 (порт/пароль/SNI). Лежат в отдельном файле."""
+    try:
+        with open(HYSTERIA_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        if all(d.get(k) for k in ("port", "password", "sni")):
+            return d
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def links_for(uid, name):
     """Ссылки по точкам входа.
 
@@ -300,6 +317,23 @@ def links_for(uid, name):
                urllib.parse.quote(HU_PATH, safe=""), ENTRY_DOM,
                urllib.parse.quote((name or "") + "-hu-мск", safe=""))
         )
+
+    # --- Hysteria2: единственный UDP-путь, выживает при блокировке TCP ---
+    hp = load_hysteria_params()
+    if hp:
+        hy_pw = urllib.parse.quote(hp["password"], safe="")
+        if EXIT_DOM:
+            out["hy1"] = (
+                "hysteria2://%s@%s:%d?sni=%s&insecure=0#%s"
+                % (hy_pw, EXIT_DOM, int(hp["port"]), hp["sni"],
+                   urllib.parse.quote((name or "") + "-hy2-прага", safe=""))
+            )
+        if ENTRY_DOM:
+            out["hy2"] = (
+                "hysteria2://%s@%s:%d?sni=%s&insecure=0#%s"
+                % (hy_pw, ENTRY_DOM, int(hp["port"]), hp["sni"],
+                   urllib.parse.quote((name or "") + "-hy2-мск", safe=""))
+            )
     return out
 
 

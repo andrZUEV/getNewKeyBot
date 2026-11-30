@@ -47,6 +47,10 @@ GRPC_SERVICE = os.environ.get("VPNSUB_GRPC_SERVICE", "api.v1.Data")
 HU_PORT = int(os.environ.get("VPNSUB_HU_PORT", "8447"))
 HU_PATH = os.environ.get("VPNSUB_HU_PATH", "/api/v2/up")
 
+# Hysteria2 — единственный путь по UDP (QUIC). Нужен, если начнут резать TCP
+# целиком. Параметры (порт, пароль, SNI) лежат в отдельном файле.
+HYSTERIA = os.environ.get("VPNSUB_HYSTERIA", "/opt/vpnsub/hysteria.json")
+
 
 def log(msg):
     print(msg, flush=True)
@@ -126,6 +130,18 @@ def load_reality():
     return None
 
 
+def load_hysteria():
+    """Параметры Hysteria2: порт, пароль и SNI."""
+    try:
+        with open(HYSTERIA, encoding="utf-8") as f:
+            h = json.load(f)
+        if all(h.get(k) for k in ("port", "password", "sni")):
+            return h
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def build_links(uid, name, inbound):
     """Ссылки на клиента.
 
@@ -141,6 +157,7 @@ def build_links(uid, name, inbound):
     path = urllib.parse.quote(ws_path, safe="")   # "/ws" -> "%2Fws"
     base = name or ""
     r = load_reality()
+    hy = load_hysteria()
     dm = load_domains_map()
     prague = dm.get("EXIT")            # выход, он же принимает напрямую
     moscow = dm.get("ENTRY")           # точка входа, через неё идёт туннель
@@ -176,6 +193,14 @@ def build_links(uid, name, inbound):
             "&fp=chrome&type=httpupgrade&path=%s&host=%s#%s"
             % (uid, dom, HU_PORT, dom, urllib.parse.quote(HU_PATH, safe=""), dom,
                urllib.parse.quote(frag, safe=""))
+        )
+
+    def hy_link(dom, frag):
+        """Hysteria2: своя схема URI, пароль и есть авторизация."""
+        return (
+            "hysteria2://%s@%s:%d?sni=%s&insecure=0#%s"
+            % (urllib.parse.quote(hy["password"], safe=""), dom, int(hy["port"]),
+               hy["sni"], urllib.parse.quote(frag, safe=""))
         )
 
     out = []
@@ -218,6 +243,13 @@ def build_links(uid, name, inbound):
         out.append(hu_link(prague, base + "-hu-прага"))
     if moscow:
         out.append(hu_link(moscow, base + "-hu-мск"))
+
+    # --- UDP-путь: выживает, если начнут резать TCP целиком ---
+    if hy:
+        if prague:
+            out.append(hy_link(prague, base + "-hy2-прага"))
+        if moscow:
+            out.append(hy_link(moscow, base + "-hy2-мск"))
 
     return out
 
