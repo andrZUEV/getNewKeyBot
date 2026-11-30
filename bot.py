@@ -81,6 +81,10 @@ REALITY_FILE = ENV.get("REALITY_FILE", "/opt/vpnsub/reality.json")
 GRPC_PORT = int(ENV.get("GRPC_PORT", "8446"))
 GRPC_SERVICE = ENV.get("GRPC_SERVICE", "api.v1.Data")
 
+# HTTPUpgrade — резервный транспорт с другой механикой апгрейда соединения.
+HU_PORT = int(ENV.get("HU_PORT", "8447"))
+HU_PATH = ENV.get("HU_PATH", "/api/v2/up")
+
 # Порядок и подписи серверов в выдаче.
 # Пустой домен = сервер не настроен/выведен из эксплуатации: он просто
 # не попадает в ключи, вместо того чтобы выдавать нерабочую ссылку.
@@ -93,6 +97,8 @@ SERVER_ORDER = (
     ("s2b", "Сервер 2 (2-й IP)"),
     ("grpc1", "gRPC Прага"),
     ("grpc2", "gRPC Москва"),
+    ("hu1", "HTTPUpgrade Прага"),
+    ("hu2", "HTTPUpgrade Москва"),
 )
 
 # --- массовое добавление ---
@@ -275,6 +281,24 @@ def links_for(uid, name):
             "&fp=chrome&alpn=h2&type=grpc&serviceName=%s&mode=gun#%s"
             % (uid, ENTRY_DOM, GRPC_PORT, ENTRY_DOM, GRPC_SERVICE,
                urllib.parse.quote((name or "") + "-grpc-мск", safe=""))
+        )
+
+    # --- HTTPUpgrade: другой механизм апгрейда, не похож на WS ---
+    if EXIT_DOM:
+        out["hu1"] = (
+            "vless://%s@%s:%d?encryption=none&security=tls&sni=%s"
+            "&fp=chrome&type=httpupgrade&path=%s&host=%s#%s"
+            % (uid, EXIT_DOM, HU_PORT, EXIT_DOM,
+               urllib.parse.quote(HU_PATH, safe=""), EXIT_DOM,
+               urllib.parse.quote((name or "") + "-hu-прага", safe=""))
+        )
+    if ENTRY_DOM:
+        out["hu2"] = (
+            "vless://%s@%s:%d?encryption=none&security=tls&sni=%s"
+            "&fp=chrome&type=httpupgrade&path=%s&host=%s#%s"
+            % (uid, ENTRY_DOM, HU_PORT, ENTRY_DOM,
+               urllib.parse.quote(HU_PATH, safe=""), ENTRY_DOM,
+               urllib.parse.quote((name or "") + "-hu-мск", safe=""))
         )
     return out
 
