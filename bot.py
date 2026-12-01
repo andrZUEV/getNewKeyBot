@@ -324,13 +324,13 @@ def links_for(uid, name):
         hy_pw = urllib.parse.quote(hp["password"], safe="")
         if EXIT_DOM:
             out["hy1"] = (
-                "hysteria2://%s@%s:%d?sni=%s&insecure=0#%s"
+                "hysteria2://%s@%s:%d/?sni=%s&insecure=0#%s"
                 % (hy_pw, EXIT_DOM, int(hp["port"]), hp["sni"],
                    urllib.parse.quote((name or "") + "-hy2-прага", safe=""))
             )
         if ENTRY_DOM:
             out["hy2"] = (
-                "hysteria2://%s@%s:%d?sni=%s&insecure=0#%s"
+                "hysteria2://%s@%s:%d/?sni=%s&insecure=0#%s"
                 % (hy_pw, ENTRY_DOM, int(hp["port"]), hp["sni"],
                    urllib.parse.quote((name or "") + "-hy2-мск", safe=""))
             )

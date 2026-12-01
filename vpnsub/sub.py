@@ -198,7 +198,7 @@ def build_links(uid, name, inbound):
     def hy_link(dom, frag):
         """Hysteria2: своя схема URI, пароль и есть авторизация."""
         return (
-            "hysteria2://%s@%s:%d?sni=%s&insecure=0#%s"
+            "hysteria2://%s@%s:%d/?sni=%s&insecure=0#%s"
             % (urllib.parse.quote(hy["password"], safe=""), dom, int(hy["port"]),
                hy["sni"], urllib.parse.quote(frag, safe=""))
         )
@@ -275,7 +275,10 @@ class H(BaseHTTPRequestHandler):
             if not path.startswith("/sub/"):
                 self.not_found()
                 return
-            token = path[len("/sub/"):].strip()
+            # Клиенты сохраняют URL по-разному: кто-то добавляет слеш в конце,
+            # кто-то дописывает / после токена. Берём только первый сегмент,
+            # иначе такой клиент получает 404 и «подписка не работает».
+            token = path[len("/sub/"):].strip().strip("/")
             if not token or len(token) > 128:
                 self.not_found()
                 return
