@@ -263,15 +263,30 @@ class H(BaseHTTPRequestHandler):
 
     def not_found(self):
         # Одинаковый ответ на любой неверный токен: не подсказываем,
-        # существует ли клиент.
+        # существует ли клиент. Длину указываем явно: без неё сервер
+        # закрывает соединение, и часть клиентов считает это обрывом.
+        body = b"not found"
         self.send_response(404)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(b"not found")
+        self.wfile.write(body)
+
+    def send_ok(self):
+        """Точка здоровья: отвечает мгновенно, без токена и без секретов."""
+        body = b"ok"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_GET(self):
         try:
             path = urllib.parse.urlparse(self.path).path
+            if path.rstrip("/") in ("/healthz", "/health"):
+                self.send_ok()
+                return
             if not path.startswith("/sub/"):
                 self.not_found()
                 return
